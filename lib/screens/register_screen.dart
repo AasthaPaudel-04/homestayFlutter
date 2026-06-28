@@ -219,7 +219,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 borderRadius: BorderRadius.circular(24),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.07),
+                    color: Colors.black.withValues(alpha: 0.07),
                     blurRadius: 24,
                     offset: const Offset(0, 10),
                   ),
@@ -246,7 +246,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
                   // ── Role selector — shown first so the form adapts ────────────
                   DropdownButtonFormField<String>(
-                    value: _selectedRole,
+                    initialValue: _selectedRole,
                     decoration: InputDecoration(
                       labelText: 'Register As',
                       prefixIcon: const Icon(
@@ -368,7 +368,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           border: Border.all(
                             color: _kycFileName != null
                                 ? Colors.green.shade300
-                                : const Color(0xff7c3aed).withOpacity(0.4),
+                                : const Color(0xff7c3aed).withValues(alpha: 0.4),
                             width: 1.5,
                           ),
                         ),

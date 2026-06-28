@@ -9,7 +9,6 @@ import 'notification_screen.dart';
 import 'profile_screen.dart';
 import 'login_screen.dart';
 import 'kyc_screen.dart';
-import 'wishlist_screen.dart';
 import 'support_screen.dart';
 import 'settings_screen.dart';
 
@@ -21,7 +20,7 @@ class UserDashboardScreen extends StatefulWidget {
 }
 
 class _UserDashboardScreenState extends State<UserDashboardScreen> {
-  String _userName = '';   // empty until loaded
+  String _userName = '';
   bool _loading = true;
 
   @override
@@ -30,15 +29,11 @@ class _UserDashboardScreenState extends State<UserDashboardScreen> {
     _loadUser();
   }
 
-  // ── GET /api/auth/me — fetch the logged-in user's name ──────────────────────
   Future<void> _loadUser() async {
     try {
       final user = await AuthService.getMe();
-      if (mounted) {
-        setState(() => _userName = user['name'] ?? '');
-      }
+      if (mounted) setState(() => _userName = user['name'] ?? '');
     } on ApiException {
-      // Token expired or invalid — send back to login
       if (mounted) {
         Navigator.pushReplacement(
           context,
@@ -46,7 +41,7 @@ class _UserDashboardScreenState extends State<UserDashboardScreen> {
         );
       }
     } catch (_) {
-      // Network error — just leave name blank, don't crash
+      // network error — leave blank
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -61,29 +56,26 @@ class _UserDashboardScreenState extends State<UserDashboardScreen> {
     );
   }
 
-  void _openPage(Widget page) {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => page));
-  }
+  void _openPage(Widget page) =>
+      Navigator.push(context, MaterialPageRoute(builder: (_) => page));
 
   @override
   Widget build(BuildContext context) {
-    // Show first name only — "Bikash Sharma" → "Bikash"
-    final firstName = _userName.isNotEmpty
-        ? _userName.split(' ').first
-        : '';
-
-    final greeting = firstName.isNotEmpty
-        ? 'Hello, $firstName 👋'
-        : 'Hello! 👋';
+    final firstName =
+        _userName.isNotEmpty ? _userName.split(' ').first : '';
+    final greeting =
+        firstName.isNotEmpty ? 'Hello, $firstName 👋' : 'Hello! 👋';
 
     return Scaffold(
       body: Column(
         children: [
           const AppBrandHeader(),
 
+          // ── Gradient header — reduced padding to prevent overflow ────────
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(22, 30, 22, 38),
+            // fromLTRB: left, top, right, bottom — reduced top & bottom
+            padding: const EdgeInsets.fromLTRB(22, 16, 22, 18),
             decoration: const BoxDecoration(
               gradient: LinearGradient(
                 colors: [
@@ -95,19 +87,18 @@ class _UserDashboardScreenState extends State<UserDashboardScreen> {
                 end: Alignment.bottomRight,
               ),
               borderRadius:
-                  BorderRadius.vertical(bottom: Radius.circular(32)),
+                  BorderRadius.vertical(bottom: Radius.circular(28)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Shows a shimmer-style placeholder while loading,
-                // then the real name once fetched
+                // Greeting — placeholder box while loading
                 _loading
                     ? Container(
-                        height: 34,
-                        width: 200,
+                        height: 28,
+                        width: 180,
                         decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.2),
+                          color: Colors.white.withValues(alpha: 0.2),
                           borderRadius: BorderRadius.circular(8),
                         ),
                       )
@@ -115,35 +106,36 @@ class _UserDashboardScreenState extends State<UserDashboardScreen> {
                         greeting,
                         style: const TextStyle(
                           color: Colors.white,
-                          fontSize: 28,
+                          fontSize: 22,
                           fontWeight: FontWeight.w900,
                         ),
                       ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 4),
                 const Text(
                   'Find your perfect hostel today.',
-                  style: TextStyle(color: Colors.white70, fontSize: 15),
+                  style: TextStyle(color: Colors.white70, fontSize: 13),
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 14),
 
-                // Search bar — tapping navigates to the hostel list
+                // Search bar
                 GestureDetector(
                   onTap: () => _openPage(const HostelListScreen()),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 13),
+                        horizontal: 14, vertical: 11),
                     decoration: BoxDecoration(
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(18),
+                      borderRadius: BorderRadius.circular(16),
                     ),
                     child: const Row(
                       children: [
-                        Icon(Icons.search, color: Colors.grey),
+                        Icon(Icons.search, color: Colors.grey, size: 20),
                         SizedBox(width: 10),
                         Expanded(
                           child: Text(
                             'Search by hostel name or location...',
-                            style: TextStyle(color: Colors.black45),
+                            style: TextStyle(
+                                color: Colors.black45, fontSize: 13),
                           ),
                         ),
                       ],
@@ -154,31 +146,28 @@ class _UserDashboardScreenState extends State<UserDashboardScreen> {
             ),
           ),
 
+          // ── Grid — uses Expanded so it fills remaining space ─────────────
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.all(18),
+              padding: const EdgeInsets.all(14),
               child: GridView.count(
                 crossAxisCount: 2,
-                crossAxisSpacing: 14,
-                mainAxisSpacing: 14,
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 12,
+                // childAspectRatio > 1 makes cards shorter (wider than tall)
+                childAspectRatio: 1.1,
                 children: [
                   DashboardCard(
-                    title: 'Explore Hostels',
-                    subtitle: 'Browse available rooms',
+                    title: 'Explore',
+                    subtitle: 'Browse hostels',
                     icon: Icons.apartment,
                     onTap: () => _openPage(const HostelListScreen()),
                   ),
                   DashboardCard(
                     title: 'My Bookings',
-                    subtitle: 'Track booking status',
+                    subtitle: 'Track status',
                     icon: Icons.book_online,
                     onTap: () => _openPage(const MyBookingsScreen()),
-                  ),
-                  DashboardCard(
-                    title: 'Wishlist',
-                    subtitle: 'Saved hostels',
-                    icon: Icons.favorite_outline,
-                    onTap: () => _openPage(const WishlistScreen()),
                   ),
                   DashboardCard(
                     title: 'KYC Verify',
@@ -215,8 +204,9 @@ class _UserDashboardScreenState extends State<UserDashboardScreen> {
             ),
           ),
 
+          // ── Logout button ─────────────────────────────────────────────────
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+            padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
             child: TextButton.icon(
               onPressed: _logout,
               icon: const Icon(Icons.logout, color: Colors.red),

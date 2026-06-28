@@ -180,7 +180,7 @@ class _HostelReviewsScreenState extends State<HostelReviewsScreen> {
                                 boxShadow: [
                                   BoxShadow(
                                     color:
-                                        Colors.black.withOpacity(0.06),
+                                        Colors.black.withValues(alpha: 0.06),
                                     blurRadius: 16,
                                     offset: const Offset(0, 8),
                                   ),
@@ -196,7 +196,7 @@ class _HostelReviewsScreenState extends State<HostelReviewsScreen> {
                                         radius: 22,
                                         backgroundColor: const Color(
                                                 0xff6c4df6)
-                                            .withOpacity(0.1),
+                                            .withValues(alpha: 0.1),
                                         child: Text(
                                           name[0].toUpperCase(),
                                           style: const TextStyle(

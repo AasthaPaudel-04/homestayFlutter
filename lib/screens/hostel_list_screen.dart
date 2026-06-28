@@ -97,7 +97,7 @@ class _HostelListScreenState extends State<HostelListScreen> {
     return {
       'name': h['name'] ?? '',
       'location': '${loc['address'] ?? ''}, ${loc['city'] ?? ''}',
-      'price': 'Rs. ${h['price']} / month',
+      'price': 'Rs. ${h['price']} / day',
       'beds': '${h['availableRooms']} rooms',
       'gender': h['genderType'] ?? '',
       'rating': (h['rating'] ?? 0).toString(),
@@ -170,7 +170,7 @@ class _HostelListScreenState extends State<HostelListScreen> {
                         borderRadius: BorderRadius.circular(18),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withOpacity(0.06),
+                            color: Colors.black.withValues(alpha: 0.06),
                             blurRadius: 12,
                             offset: const Offset(0, 4),
                           ),

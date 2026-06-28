@@ -6,7 +6,7 @@ void main() {
 }
 
 class HomestayApp extends StatelessWidget {
-  const HomestayApp({Key? key}) : super(key: key);
+  const HomestayApp({super.key});
 
   @override
   Widget build(BuildContext context) {

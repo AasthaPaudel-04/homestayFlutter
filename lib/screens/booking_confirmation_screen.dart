@@ -48,10 +48,10 @@ class BookingConfirmationScreen extends StatelessWidget {
                     height: 90,
                     width: 90,
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.2),
+                      color: Colors.white.withValues(alpha: 0.2),
                       shape: BoxShape.circle,
                       border:
-                          Border.all(color: Colors.white.withOpacity(0.4), width: 3),
+                          Border.all(color: Colors.white.withValues(alpha: 0.4), width: 3),
                     ),
                     child: const Icon(
                       Icons.check_circle_outline,
@@ -89,7 +89,7 @@ class BookingConfirmationScreen extends StatelessWidget {
                       borderRadius: BorderRadius.circular(24),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withOpacity(0.07),
+                          color: Colors.black.withValues(alpha: 0.07),
                           blurRadius: 24,
                           offset: const Offset(0, 10),
                         ),

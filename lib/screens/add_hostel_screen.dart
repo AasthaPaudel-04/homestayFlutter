@@ -1,4 +1,6 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 import '../services/api_service.dart';
 
 class AddHostelScreen extends StatefulWidget {
@@ -21,6 +23,10 @@ class _AddHostelScreenState extends State<AddHostelScreen> {
   String _genderType = 'co-ed';
   bool _isLoading = false;
 
+  // ── Hostel images ────────────────────────────────────────────────────────────
+  final List<File> _pickedImages = [];
+  static const int _maxImages = 5;
+
   @override
   void dispose() {
     _nameCtrl.dispose();
@@ -32,6 +38,32 @@ class _AddHostelScreenState extends State<AddHostelScreen> {
     _descriptionCtrl.dispose();
     _amenitiesCtrl.dispose();
     super.dispose();
+  }
+
+  // ── Pick hostel images ───────────────────────────────────────────────────────
+  Future<void> _pickImages() async {
+    final remaining = _maxImages - _pickedImages.length;
+    if (remaining <= 0) {
+      _snack('Maximum $_maxImages images allowed');
+      return;
+    }
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.image,
+      allowMultiple: true,
+    );
+    if (result == null) return;
+
+    final newFiles = result.files
+        .where((f) => f.path != null)
+        .take(remaining)
+        .map((f) => File(f.path!))
+        .toList();
+
+    setState(() => _pickedImages.addAll(newFiles));
+  }
+
+  void _removeImage(int index) {
+    setState(() => _pickedImages.removeAt(index));
   }
 
   InputDecoration _inputDec(String label, IconData icon) {
@@ -47,62 +79,63 @@ class _AddHostelScreenState extends State<AddHostelScreen> {
         borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(color: Color(0xff7c3aed), width: 2),
       ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Colors.red),
+      ),
       filled: true,
       fillColor: Colors.grey.shade50,
     );
   }
 
-  // ── POST /api/hostels ────────────────────────────────────────────────────────
-  Future<void> _addHostel() async {
-    // Validate required fields
-    if (_nameCtrl.text.trim().isEmpty) {
-      _snack('Please enter the hostel name'); return;
-    }
-    if (_cityCtrl.text.trim().isEmpty) {
-      _snack('Please enter the city'); return;
-    }
-    if (_addressCtrl.text.trim().isEmpty) {
-      _snack('Please enter the address'); return;
-    }
-    if (_priceCtrl.text.trim().isEmpty) {
-      _snack('Please enter the price'); return;
-    }
-    if (_totalRoomsCtrl.text.trim().isEmpty) {
-      _snack('Please enter total rooms'); return;
-    }
-    if (_availableRoomsCtrl.text.trim().isEmpty) {
-      _snack('Please enter available rooms'); return;
-    }
-    if (_descriptionCtrl.text.trim().isEmpty) {
-      _snack('Please enter a description'); return;
-    }
+  // ── Validate all fields ──────────────────────────────────────────────────────
+  String? _validate() {
+    if (_nameCtrl.text.trim().isEmpty)         return 'Please enter the hostel name';
+    if (_cityCtrl.text.trim().isEmpty)         return 'Please enter the city';
+    if (_addressCtrl.text.trim().isEmpty)      return 'Please enter the address';
+    if (_priceCtrl.text.trim().isEmpty)        return 'Please enter the price';
+    if (_totalRoomsCtrl.text.trim().isEmpty)   return 'Please enter total rooms';
+    if (_availableRoomsCtrl.text.trim().isEmpty) return 'Please enter available rooms';
+    if (_descriptionCtrl.text.trim().isEmpty)  return 'Please enter a description';
 
     final price          = double.tryParse(_priceCtrl.text.trim());
     final totalRooms     = int.tryParse(_totalRoomsCtrl.text.trim());
     final availableRooms = int.tryParse(_availableRoomsCtrl.text.trim());
 
-    if (price == null)          { _snack('Price must be a valid number'); return; }
-    if (totalRooms == null)     { _snack('Total rooms must be a valid number'); return; }
-    if (availableRooms == null) { _snack('Available rooms must be a valid number'); return; }
+    if (price == null || price <= 0)           return 'Price must be a valid positive number';
+    if (totalRooms == null || totalRooms <= 0) return 'Total rooms must be a valid positive number';
+    if (availableRooms == null || availableRooms < 0) return 'Available rooms must be 0 or more';
+    if (availableRooms > totalRooms)           return 'Available rooms cannot exceed total rooms';
+    if (_pickedImages.isEmpty)                 return 'Please add at least one hostel photo';
+    return null;
+  }
+
+  // ── POST /api/hostels ────────────────────────────────────────────────────────
+  Future<void> _addHostel() async {
+    final err = _validate();
+    if (err != null) { _snack(err); return; }
 
     setState(() => _isLoading = true);
 
     try {
-      // ── Key fix: send address and city as FLAT fields, not location[address] ──
-      // The backend controller reads: const { address, city, ... } = req.body
-      // NOT location.address — so we must NOT nest them.
-      await ApiService.post('/hostels', {
-        'name':           _nameCtrl.text.trim(),
-        'description':    _descriptionCtrl.text.trim(),
-        'address':        _addressCtrl.text.trim(),   // ← flat, not location[address]
-        'city':           _cityCtrl.text.trim(),       // ← flat, not location[city]
-        'state':          '',
-        'price':          price,
-        'genderType':     _genderType,
-        'totalRooms':     totalRooms,
-        'availableRooms': availableRooms,
-        'amenities':      _amenitiesCtrl.text.trim(), // backend splits by comma
-      });
+      // Upload with multipart (images + text fields)
+      await ApiService.postMultipart(
+        '/hostels',
+        fields: {
+          'name':           _nameCtrl.text.trim(),
+          'description':    _descriptionCtrl.text.trim(),
+          'address':        _addressCtrl.text.trim(),
+          'city':           _cityCtrl.text.trim(),
+          'state':          '',
+          'price':          _priceCtrl.text.trim(),
+          'genderType':     _genderType,
+          'totalRooms':     _totalRoomsCtrl.text.trim(),
+          'availableRooms': _availableRoomsCtrl.text.trim(),
+          'amenities':      _amenitiesCtrl.text.trim(),
+        },
+        multiFiles: _pickedImages,
+        fileField: 'images',
+      );
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -159,7 +192,7 @@ class _AddHostelScreenState extends State<AddHostelScreen> {
               TextField(
                 controller: _priceCtrl,
                 keyboardType: TextInputType.number,
-                decoration: _inputDec('Price Per Month (Rs.) *', Icons.money),
+                decoration: _inputDec('Price Per Day (Rs.) *', Icons.money),
               ),
               const SizedBox(height: 15),
 
@@ -177,15 +210,12 @@ class _AddHostelScreenState extends State<AddHostelScreen> {
               ),
               const SizedBox(height: 15),
 
-              // Gender type dropdown
               DropdownButtonFormField<String>(
-                value: _genderType,
+                initialValue: _genderType,
                 decoration: InputDecoration(
                   labelText: 'Gender Type *',
-                  prefixIcon: const Icon(Icons.person_outline,
-                      color: Color(0xff7c3aed)),
-                  border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14)),
+                  prefixIcon: const Icon(Icons.person_outline, color: Color(0xff7c3aed)),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                   filled: true,
                   fillColor: Colors.grey.shade50,
                 ),
@@ -200,10 +230,8 @@ class _AddHostelScreenState extends State<AddHostelScreen> {
 
               TextField(
                 controller: _amenitiesCtrl,
-                decoration: _inputDec(
-                  'Amenities (comma separated)',
-                  Icons.checklist,
-                ).copyWith(hintText: 'e.g. Wi-Fi, Hot Water, Laundry'),
+                decoration: _inputDec('Amenities (comma separated)', Icons.checklist)
+                    .copyWith(hintText: 'e.g. Wi-Fi, Hot Water, Laundry'),
               ),
               const SizedBox(height: 15),
 
@@ -212,10 +240,106 @@ class _AddHostelScreenState extends State<AddHostelScreen> {
                 maxLines: 4,
                 decoration: InputDecoration(
                   labelText: 'Description *',
-                  border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14)),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                   filled: true,
                   fillColor: Colors.grey.shade50,
+                ),
+              ),
+              const SizedBox(height: 20),
+
+              // ── Hostel Photos ───────────────────────────────────────────────
+              const Text(
+                'Hostel Photos *',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xff111827)),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Add up to $_maxImages photos of your hostel',
+                style: const TextStyle(color: Colors.black45, fontSize: 12),
+              ),
+              const SizedBox(height: 10),
+
+              // Preview grid
+              if (_pickedImages.isNotEmpty) ...[
+                SizedBox(
+                  height: 110,
+                  child: ListView.builder(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: _pickedImages.length,
+                    itemBuilder: (ctx, i) => Padding(
+                      padding: const EdgeInsets.only(right: 10),
+                      child: Stack(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.file(
+                              _pickedImages[i],
+                              height: 100,
+                              width: 100,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                          Positioned(
+                            top: 2, right: 2,
+                            child: GestureDetector(
+                              onTap: () => _removeImage(i),
+                              child: Container(
+                                decoration: const BoxDecoration(
+                                  color: Colors.red,
+                                  shape: BoxShape.circle,
+                                ),
+                                padding: const EdgeInsets.all(3),
+                                child: const Icon(Icons.close, color: Colors.white, size: 14),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
+
+              GestureDetector(
+                onTap: _pickImages,
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 18),
+                  decoration: BoxDecoration(
+                    color: const Color(0xff6c4df6).withValues(alpha: 0.05),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: _pickedImages.isEmpty
+                          ? Colors.red.shade300
+                          : const Color(0xff6c4df6).withValues(alpha: 0.3),
+                      style: BorderStyle.solid,
+                    ),
+                  ),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.add_photo_alternate_outlined,
+                        color: _pickedImages.isEmpty
+                            ? Colors.red.shade400
+                            : const Color(0xff6c4df6),
+                        size: 32,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        _pickedImages.isEmpty
+                            ? 'Tap to add hostel photos (required)'
+                            : '${_pickedImages.length}/$_maxImages photos added — tap to add more',
+                        style: TextStyle(
+                          color: _pickedImages.isEmpty
+                              ? Colors.red.shade400
+                              : const Color(0xff6c4df6),
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 25),
@@ -228,18 +352,14 @@ class _AddHostelScreenState extends State<AddHostelScreen> {
                     padding: const EdgeInsets.all(15),
                     backgroundColor: const Color(0xff6c4df6),
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   ),
                   child: _isLoading
                       ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(
-                              color: Colors.white, strokeWidth: 2),
+                          height: 20, width: 20,
+                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                         )
-                      : const Text('Add Hostel',
-                          style: TextStyle(fontSize: 16)),
+                      : const Text('Add Hostel', style: TextStyle(fontSize: 16)),
                 ),
               ),
             ],

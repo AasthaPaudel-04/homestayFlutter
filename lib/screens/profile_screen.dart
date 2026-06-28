@@ -17,6 +17,11 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   Map<String, dynamic>? _user;
   bool _loading = true;
+  bool _editing = false;
+  bool _saving = false;
+
+  final _nameCtrl  = TextEditingController();
+  final _phoneCtrl = TextEditingController();
 
   @override
   void initState() {
@@ -24,39 +29,69 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _loadProfile();
   }
 
-  // ── Fetch from GET /api/users/profile ────────────────────────────────────────
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _phoneCtrl.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadProfile() async {
+    setState(() => _loading = true);
     try {
       final user = await UserService.getProfile();
-      setState(() => _user = user);
+      setState(() {
+        _user = user;
+        _nameCtrl.text  = user['name']  ?? '';
+        _phoneCtrl.text = user['phone'] ?? '';
+      });
     } on ApiException catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.message)));
-      }
+      _snack(e.message);
     } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not load profile.')),
-        );
-      }
+      _snack('Could not load profile.');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
-  // ── Logout ───────────────────────────────────────────────────────────────────
+  Future<void> _saveProfile() async {
+    if (_nameCtrl.text.trim().isEmpty) {
+      _snack('Name cannot be empty');
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      final updated = await UserService.updateProfile(
+        name:  _nameCtrl.text.trim(),
+        phone: _phoneCtrl.text.trim(),
+      );
+      setState(() {
+        _user    = updated;
+        _editing = false;
+      });
+      _snack('Profile updated successfully');
+    } on ApiException catch (e) {
+      _snack(e.message);
+    } catch (_) {
+      _snack('Could not update profile.');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Future<void> _logout() async {
     await AuthService.logout();
     if (!mounted) return;
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(builder: (_) => const LoginScreen()),
-      (route) => false,
-    );
+    Navigator.pushReplacement(context,
+        MaterialPageRoute(builder: (_) => const LoginScreen()));
   }
 
-  Widget _profileItem(IconData icon, String title, String subtitle) {
+  void _snack(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  Widget _profileItem(IconData icon, String title, Widget content) {
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(16),
@@ -65,7 +100,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         borderRadius: BorderRadius.circular(19),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.06),
+            color: Colors.black.withValues(alpha: 0.06),
             blurRadius: 16,
             offset: const Offset(0, 8),
           ),
@@ -85,21 +120,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: Icon(icon, color: Colors.white),
           ),
           const SizedBox(width: 14),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title,
-                  style: const TextStyle(color: Colors.black54)),
-              const SizedBox(height: 4),
-              Text(subtitle,
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w900, fontSize: 16)),
-            ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: const TextStyle(color: Colors.black54)),
+                const SizedBox(height: 4),
+                content,
+              ],
+            ),
           ),
         ],
       ),
     );
   }
+
+  InputDecoration _editDec(String label) => InputDecoration(
+        labelText: label,
+        isDense: true,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        border:
+            OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide:
+              const BorderSide(color: Color(0xff7c3aed), width: 2),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -108,14 +157,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
           body: Center(child: CircularProgressIndicator()));
     }
 
-    final user = _user ?? {};
-    final name = user['name'] ?? 'User';
-    final email = user['email'] ?? '';
-    final phone = user['phone'] ?? '';
-    final role = user['role'] ?? 'user';
-    final kycStatus = user['kycStatus'] ?? 'none';
-    final initial = name.isNotEmpty ? name[0].toUpperCase() : 'U';
-    final profilePic = user['profilePicture'] as String? ?? '';
+    final user     = _user ?? {};
+    final name     = user['name']    ?? '';
+    final email    = user['email']   ?? '';
+    final phone    = user['phone']   ?? '';
+    final role     = user['role']    ?? 'user';
+    final kyc      = user['kycStatus'] ?? 'none';
+    final initial  = name.isNotEmpty ? name[0].toUpperCase() : 'U';
+    final picPath  = user['profilePicture'] as String? ?? '';
 
     return Scaffold(
       body: Column(
@@ -126,7 +175,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             onBack: () => Navigator.pop(context),
           ),
 
-          // ── Avatar + name header ──────────────────────────────────────────
+          // ── Avatar + name header ──────────────────────────────────────
           Container(
             width: double.infinity,
             padding: const EdgeInsets.fromLTRB(22, 34, 22, 42),
@@ -146,29 +195,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 CircleAvatar(
                   radius: 48,
                   backgroundColor: Colors.white,
-                  backgroundImage: profilePic.isNotEmpty
-                      ? NetworkImage(ApiService.imageUrl(profilePic))
+                  backgroundImage: picPath.isNotEmpty
+                      ? NetworkImage(ApiService.imageUrl(picPath))
                       : null,
-                  child: profilePic.isEmpty
-                      ? Text(
-                          initial,
+                  child: picPath.isEmpty
+                      ? Text(initial,
                           style: const TextStyle(
                             color: Color(0xff7c3aed),
                             fontSize: 38,
                             fontWeight: FontWeight.w900,
-                          ),
-                        )
+                          ))
                       : null,
                 ),
                 const SizedBox(height: 14),
-                Text(
-                  name,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 25,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
+                Text(name,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 25,
+                      fontWeight: FontWeight.w900,
+                    )),
                 const SizedBox(height: 5),
                 Text(email,
                     style: const TextStyle(color: Colors.white70)),
@@ -180,25 +225,122 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: ListView(
               padding: const EdgeInsets.all(18),
               children: [
-                _profileItem(Icons.person, 'Name', name),
-                _profileItem(Icons.email, 'Email', email),
-                _profileItem(Icons.phone, 'Phone',
-                    phone.isNotEmpty ? phone : 'Not set'),
-                _profileItem(Icons.badge, 'Role', role.toUpperCase()),
+                // ── Edit toggle button ──────────────────────────────────
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: () {
+                      if (_editing) {
+                        // Cancel — restore original values
+                        _nameCtrl.text  = _user?['name']  ?? '';
+                        _phoneCtrl.text = _user?['phone'] ?? '';
+                      }
+                      setState(() => _editing = !_editing);
+                    },
+                    icon: Icon(
+                        _editing ? Icons.close : Icons.edit_outlined,
+                        size: 16),
+                    label: Text(_editing ? 'Cancel' : 'Edit Profile'),
+                    style: TextButton.styleFrom(
+                        foregroundColor: const Color(0xff7c3aed)),
+                  ),
+                ),
+                const SizedBox(height: 4),
 
-                const SizedBox(height: 8),
+                // Name field — editable when _editing is true
+                _profileItem(
+                  Icons.person,
+                  'Name',
+                  _editing
+                      ? TextField(
+                          controller: _nameCtrl,
+                          decoration: _editDec('Full Name'),
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15),
+                        )
+                      : Text(name,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w900,
+                              fontSize: 16)),
+                ),
+
+                // Phone field — editable
+                _profileItem(
+                  Icons.phone,
+                  'Phone',
+                  _editing
+                      ? TextField(
+                          controller: _phoneCtrl,
+                          decoration: _editDec('Phone Number'),
+                          keyboardType: TextInputType.phone,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15),
+                        )
+                      : Text(
+                          phone.isNotEmpty ? phone : 'Not set',
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w900,
+                              fontSize: 16)),
+                ),
+
+                // Email — read only (not editable via this screen)
+                _profileItem(
+                  Icons.email,
+                  'Email',
+                  Text(email,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w900, fontSize: 16)),
+                ),
+
+                // Role
+                _profileItem(
+                  Icons.badge,
+                  'Role',
+                  Text(role.toUpperCase(),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w900, fontSize: 16)),
+                ),
+
+                // Save button (only visible in edit mode)
+                if (_editing) ...[
+                  const SizedBox(height: 4),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: _saving ? null : _saveProfile,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xff6c4df6),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.all(14),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14)),
+                      ),
+                      child: _saving
+                          ? const SizedBox(
+                              height: 18,
+                              width: 18,
+                              child: CircularProgressIndicator(
+                                  color: Colors.white, strokeWidth: 2),
+                            )
+                          : const Text('Save Changes'),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                ],
 
                 // KYC status card
                 Container(
                   margin: const EdgeInsets.only(bottom: 14),
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: kycStatus == 'approved'
+                    color: kyc == 'approved'
                         ? Colors.green.shade50
                         : Colors.orange.shade50,
                     borderRadius: BorderRadius.circular(19),
                     border: Border.all(
-                      color: kycStatus == 'approved'
+                      color: kyc == 'approved'
                           ? Colors.green.shade200
                           : Colors.orange.shade200,
                     ),
@@ -209,17 +351,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         height: 48,
                         width: 48,
                         decoration: BoxDecoration(
-                          color: kycStatus == 'approved'
+                          color: kyc == 'approved'
                               ? Colors.green.shade100
                               : Colors.orange.shade100,
                           borderRadius: BorderRadius.circular(15),
                         ),
-                        child: Icon(
-                          Icons.verified_user_outlined,
-                          color: kycStatus == 'approved'
-                              ? Colors.green
-                              : Colors.orange,
-                        ),
+                        child: Icon(Icons.verified_user_outlined,
+                            color: kyc == 'approved'
+                                ? Colors.green
+                                : Colors.orange),
                       ),
                       const SizedBox(width: 14),
                       Expanded(
@@ -227,15 +367,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const Text('KYC Status',
-                                style:
-                                    TextStyle(color: Colors.black54)),
+                                style: TextStyle(color: Colors.black54)),
                             const SizedBox(height: 4),
                             Text(
-                              kycStatus.toUpperCase(),
+                              kyc.toUpperCase(),
                               style: TextStyle(
                                 fontWeight: FontWeight.w900,
                                 fontSize: 16,
-                                color: kycStatus == 'approved'
+                                color: kyc == 'approved'
                                     ? Colors.green
                                     : Colors.orange,
                               ),
@@ -243,15 +382,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ],
                         ),
                       ),
-                      if (kycStatus == 'none' || kycStatus == 'rejected')
+                      if (kyc == 'none' || kyc == 'rejected')
                         TextButton(
-                          onPressed: () {
-                            Navigator.push(
+                          onPressed: () => Navigator.push(
                               context,
                               MaterialPageRoute(
-                                  builder: (_) => const KycScreen()),
-                            );
-                          },
+                                  builder: (_) => const KycScreen())),
                           child: const Text('Verify Now',
                               style: TextStyle(color: Colors.orange)),
                         ),
@@ -272,38 +408,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       borderRadius: BorderRadius.circular(19),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withOpacity(0.06),
+                          color: Colors.black.withValues(alpha: 0.06),
                           blurRadius: 16,
                           offset: const Offset(0, 8),
                         ),
                       ],
                     ),
-                    child: Row(
+                    child: const Row(
                       children: [
-                        Container(
-                          height: 48,
-                          width: 48,
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [
-                                Color(0xff6c4df6),
-                                Color(0xffb238e8)
-                              ],
-                            ),
-                            borderRadius: BorderRadius.circular(15),
-                          ),
-                          child: const Icon(Icons.settings_outlined,
-                              color: Colors.white),
-                        ),
-                        const SizedBox(width: 14),
-                        const Expanded(
+                        SizedBox(width: 62),
+                        Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text('Settings',
-                                  style:
-                                      TextStyle(color: Colors.black54)),
-                              SizedBox(height: 4),
+                                  style: TextStyle(
+                                      color: Colors.black54)),
                               Text('App Preferences',
                                   style: TextStyle(
                                       fontWeight: FontWeight.w900,
@@ -311,14 +431,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ],
                           ),
                         ),
-                        const Icon(Icons.chevron_right,
-                            color: Colors.black26),
+                        Icon(Icons.chevron_right, color: Colors.black26),
                       ],
                     ),
                   ),
                 ),
 
-                // Logout button
+                // Logout
                 ElevatedButton.icon(
                   onPressed: _logout,
                   icon: const Icon(Icons.logout),
